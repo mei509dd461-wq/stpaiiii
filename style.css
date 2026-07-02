@@ -1,0 +1,31 @@
+#st_balance_checker_container {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+    width: 100%;
+}
+
+#st_api_remark_input {
+    flex: 1; /* 让备注框占满剩余空间 */
+    margin: 0;
+    min-width: 0; /* 防止手机端溢出撑破界面 */
+    padding: 6px;
+}
+
+#st_balance_checker_btn {
+    white-space: nowrap; /* 防止按钮文字在小屏幕换行 */
+    margin: 0;
+    padding: 6px 12px;
+    background-color: var(--black30);
+    border: 1px solid var(--grey60);
+    border-radius: 4px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s ease;
+}
+
+#st_balance_checker_btn:hover {
+    background-color: var(--grey30);
+    border-color: var(--mainColor);
+}

@@ -1,0 +1,9 @@
+{
+    "id": "st-api-balance-checker",
+    "name": "API 余额查询器 (带备注)",
+    "version": "1.1.0",
+    "description": "纯前端运行的 API 余额查询工具，支持 New API/One API 中转站，支持本地保存 Key 备注，零服务器负担。",
+    "author": "YourName",
+    "js": ["index.js"],
+    "css": ["style.css"]
+}
