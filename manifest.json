@@ -1,8 +1,8 @@
 {
-    "id": "st-api-balance-checker",
-    "name": "API 余额查询器 (带备注)",
-    "version": "1.1.0",
-    "description": "纯前端运行的 API 余额查询工具，支持 New API/One API 中转站，支持本地保存 Key 备注，零服务器负担。",
+    "id": "st-api-balance-modal",
+    "name": "API 余额与备注看板",
+    "version": "1.2.0",
+    "description": "通过原生弹窗管理你的中转站 API 密钥余额与个性化备注，支持多密钥无缝切换。",
     "author": "YourName",
     "js": ["index.js"],
     "css": ["style.css"]
