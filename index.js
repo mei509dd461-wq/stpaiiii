@@ -8,7 +8,6 @@ jQuery(async () => {
 
     function saveProfile(url, token, userId, remark, ratio) {
         let profiles = getProfiles();
-        // 用 token 作为唯一标识来保存配置
         const existingIndex = profiles.findIndex(p => p.token === token);
         
         const profileData = { 
@@ -44,7 +43,6 @@ jQuery(async () => {
                     <div id="st_panel_close_btn" class="menu_button" style="margin: 0; padding: 4px 10px; cursor: pointer;">关闭</div>
                 </div>
                 
-                <!-- 已保存的配置 -->
                 <div style="display: flex; flex-direction: column; gap: 5px; margin-bottom: 5px;">
                     <label style="font-size: 0.9em; font-weight: bold; color: #60a5fa;">📂 快速读取面板配置:</label>
                     <div style="display: flex; gap: 8px;">
@@ -71,11 +69,9 @@ jQuery(async () => {
                         <input type="text" id="st_panel_userid" class="text_pole" placeholder="留空则查自己" style="margin: 0;">
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 5px; flex: 1;">
-                        <label style="font-size: 0.9em; font-weight: bold;">额度换算比例:</label>
-                        <select id="st_panel_ratio" class="text_pole" style="margin: 0;">
-                            <option value="500000">标准 (500000 = $1)</option>
-                            <option value="1">1:1 (无需换算)</option>
-                        </select>
+                        <label style="font-size: 0.9em; font-weight: bold;">额度换算比例 (除数):</label>
+                        <!-- 改为输入框，支持自由填写 1, 100, 500000 等 -->
+                        <input type="number" id="st_panel_ratio" class="text_pole" value="500000" placeholder="例如 1 或 500000" style="margin: 0;">
                     </div>
                 </div>
 
@@ -136,7 +132,7 @@ jQuery(async () => {
                 $('#st_panel_token').val(profile.token);
                 $('#st_panel_userid').val(profile.userId);
                 $('#st_panel_remark').val(profile.remark);
-                $('#st_panel_ratio').val(profile.ratio || "500000");
+                $('#st_panel_ratio').val(profile.ratio || "500000"); // 自动加载保存的自定义比例
                 $('#st_panel_delete_btn').show();
             }
         } else {
@@ -163,13 +159,17 @@ jQuery(async () => {
         }
     });
 
-    // 核心查询逻辑（调用原生 /api/user 接口）
+    // 核心查询逻辑
     $(document).on('click', '#st_panel_submit_btn', async function() {
         const urlStr = $('#st_panel_url').val().trim();
         const tokenStr = $('#st_panel_token').val().trim();
         const userIdStr = $('#st_panel_userid').val().trim();
         const remarkStr = $('#st_panel_remark').val().trim();
-        const ratio = parseInt($('#st_panel_ratio').val()) || 500000;
+        
+        // 获取用户填写的自由比例，如果瞎填就默认退回到 1（不除）
+        let ratio = parseFloat($('#st_panel_ratio').val());
+        if (isNaN(ratio) || ratio <= 0) ratio = 1; 
+
         const resultArea = $('#st_panel_result');
 
         if (!urlStr || !tokenStr) {
@@ -177,16 +177,14 @@ jQuery(async () => {
             return;
         }
 
-        saveProfile(urlStr, tokenStr, userIdStr, remarkStr, ratio);
+        saveProfile(urlStr, tokenStr, userIdStr, remarkStr, ratio.toString());
         renderProfilesDropdown();
         $('#st_panel_profile_select').val(tokenStr);
         $('#st_panel_delete_btn').show();
 
-        // 处理 URL
         let baseUrl = urlStr.replace(/\/+$/, '');
         baseUrl = baseUrl.replace(/\/v1$/, '');
         
-        // 如果填写了 ID 就查指定用户，没填写就查 self (当前 Token 绑定的用户)
         const checkUrl = userIdStr ? `${baseUrl}/api/user/${userIdStr}` : `${baseUrl}/api/user/self`;
 
         resultArea.html('<div style="text-align:center; color: var(--grey80);">正在拉取面板底层数据...</div>').show();
@@ -204,7 +202,6 @@ jQuery(async () => {
                 throw new Error(resJson.message);
             }
 
-            // 获取数据 (One API 包装在 data 对象中)
             const data = resJson.data || resJson;
 
             const username = data.username || "未知用户";
@@ -212,11 +209,10 @@ jQuery(async () => {
             const group = data.group || "默认分组";
             const reqCount = data.request_count || 0;
 
-            // 根据选择的比例换算出真实的美元金额
+            // 根据用户填写的比例直接做除法
             const remain = (data.quota || 0) / ratio;
             const used = (data.used_quota || 0) / ratio;
 
-            // 完美复刻截图的视觉信息
             resultArea.html(`
                 <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--grey60); padding-bottom: 8px; margin-bottom: 10px;">
                     <span style="font-weight: bold; color: var(--mainColor);">👤 ${username} (ID: ${id})</span>
@@ -224,10 +220,10 @@ jQuery(async () => {
                 </div>
                 <div style="color: #4ade80; font-size: 1.4em; font-weight: bold; margin-bottom: 6px;">
                     <span style="font-size: 0.6em; background: #f97316; color: white; padding: 2px 4px; border-radius: 4px; margin-right: 6px; vertical-align: middle;">当前余额</span>
-                    $${remain.toFixed(2)}
+                    ${remain.toFixed(4)}
                 </div>
                 <div style="color: var(--grey80); margin-bottom: 8px; font-size: 0.95em;">
-                    🔗 历史消耗: $${used.toFixed(2)}
+                    🔗 历史消耗: ${used.toFixed(4)}
                 </div>
                 <div style="color: #60a5fa; font-size: 0.9em; display: flex; gap: 15px;">
                     <span>📊 请求次数: ${reqCount}</span>
