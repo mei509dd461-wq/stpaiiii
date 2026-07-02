@@ -1,120 +1,126 @@
-let lastKey = "";
-
-// 动态获取当前可见的 API Key 和 URL 输入框
-function getActiveInputs() {
-    // 模糊匹配：寻找任何 id 里包含 api_key、或者带有密码属性的可见输入框
-    const keyInput = $('[id*="api_key_"], input[type="password"]').filter(':visible').first();
-    const urlInput = $('[id*="api_url_"], input[placeholder*="http"]').filter(':visible').first();
-    return { keyInput, urlInput };
-}
-
-function getRemarkStorageKey(keyStr) {
-    return keyStr ? `st_api_remark_${keyStr.trim()}` : null;
-}
-
-function updateRemarkField() {
-    const { keyInput } = getActiveInputs();
-    if (!keyInput || !keyInput.length) return;
-    
-    const currentKey = keyInput.val() || "";
-    if (currentKey !== lastKey) {
-        lastKey = currentKey;
-        const storageKey = getRemarkStorageKey(currentKey);
-        if (storageKey) {
-            $("#st_api_remark_input").val(localStorage.getItem(storageKey) || "");
-        } else {
-            $("#st_api_remark_input").val("");
-        }
-    }
-}
-
-function saveRemark() {
-    const { keyInput } = getActiveInputs();
-    if (!keyInput || !keyInput.length) return;
-    
-    const currentKey = keyInput.val() || "";
-    const storageKey = getRemarkStorageKey(currentKey);
-    if (storageKey) {
-        localStorage.setItem(storageKey, $("#st_api_remark_input").val());
-    }
-}
-
-async function checkCurrentBalance() {
-    const { keyInput, urlInput } = getActiveInputs();
-    const keyStr = keyInput && keyInput.length ? keyInput.val() : "";
-    let urlStr = urlInput && urlInput.length ? urlInput.val() : "https://api.openai.com";
-
-    if (!keyStr || keyStr.includes("密钥已保存")) {
-        toastr.warning("请重新输入一次完整的 API 密钥再查询！(酒馆为了安全隐藏了已保存的密钥)", "无法读取");
-        return;
-    }
-
-    const baseUrl = urlStr.replace(/\/v1(\/chat\/completions)?$/, '');
-    const checkUrl = `${baseUrl}/dashboard/billing/subscription`;
-    
-    const currentRemark = $("#st_api_remark_input").val();
-    const remarkDisplay = currentRemark ? `📝 备注: <b>${currentRemark}</b><br>━━━━━━━━━━━━━━━━━<br>` : "";
-
-    toastr.info("正在向中转站发送请求...", "余额查询");
-
-    try {
-        const res = await fetch(checkUrl, {
-            method: 'GET',
-            headers: { 'Authorization': `Bearer ${keyStr}`, 'Content-Type': 'application/json' }
-        });
-        
-        if (!res.ok) throw new Error(`HTTP 错误: ${res.status}`);
-        const data = await res.json();
-        
-        const total = data.hard_limit_usd || 0;
-        const used = data.system_hard_limit_usd || 0;
-        const remain = total - used;
-        
-        toastr.success(
-            `${remarkDisplay}` +
-            `🟢 剩余: <b>$${remain.toFixed(4)}</b><br>` +
-            `🔴 已用: $${used.toFixed(4)}<br>` +
-            `📊 总计: $${total.toFixed(4)}`, 
-            "查询成功", { timeOut: 15000, closeButton: true }
-        );
-    } catch (e) {
-        toastr.error("查询失败。请确保填入了真实密钥，且该站点支持查余额。", "报错了");
-    }
-}
-
-// UI 模板
-const uiHtml = `
-    <div id="st_balance_checker_container" style="margin: 10px 0; padding: 10px; border: 1px dashed var(--mainColor); border-radius: 6px; background: var(--black20); width: 100%;">
-        <div style="font-size: 0.85em; margin-bottom: 8px; color: var(--mainColor); font-weight: bold;">💰 API 余额与备注 (全自动版)</div>
-        <div style="display: flex; gap: 8px; align-items: center; width: 100%;">
-            <input type="text" id="st_api_remark_input" class="text_pole" placeholder="写个备注..." style="flex: 1; margin: 0; padding: 6px;">
-            <div id="st_balance_checker_btn" class="menu_button" style="white-space: nowrap; margin: 0; padding: 6px 14px;">刷新余额</div>
-        </div>
-    </div>
-`;
-
-// 暴力注入函数：只要界面上有密钥框，且没有我们的工具，就强行挂上去
-function injectUI() {
-    // 如果已经挂载了，就不管
-    if ($("#st_balance_checker_container").length) return;
-
-    // 寻找可见的密钥输入框
-    const { keyInput } = getActiveInputs();
-    
-    // 如果找到了密钥框，就把我们的面板塞到它正下方
-    if (keyInput && keyInput.length) {
-        keyInput.parent().after(uiHtml);
-        
-        // 绑定按钮事件
-        $('#st_balance_checker_btn').off('click').on('click', checkCurrentBalance);
-        $('#st_api_remark_input').off('input').on('input', saveRemark);
-    }
-}
-
 jQuery(async () => {
-    // 每 1 秒钟扫描一次界面（极其暴力且有效，且不耗费性能）
-    setInterval(() => {
-        injectUI();          // 尝试挂载界面
-        updateRemarkField(); // 尝试更新备注
+    // 1. 定义扩展界面的 HTML 结构 (完全遵循 SillyTavern 原生扩展面板的折叠风格)
+    const uiHtml = `
+        <div class="extension_settings_block" id="st_balance_checker_ext_container">
+            <div class="inline-drawer">
+                <div class="inline-drawer-toggle inline-drawer-header" id="st_balance_checker_toggle">
+                    <b>💰 API 余额与备注管理</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content" id="st_balance_checker_content" style="display: none;">
+                    <div style="font-size: 0.85em; color: var(--grey80); margin-bottom: 12px; line-height: 1.4;">
+                        注：由于酒馆安全机制（API面板显示“密钥已保存”时前端无法读取真实Key），请在此处粘贴密钥进行管理和查询。
+                    </div>
+
+                    <label for="st_ext_api_url">API 端点 (URL):</label>
+                    <input type="text" id="st_ext_api_url" class="text_pole" value="https://api.openai.com" placeholder="例如: https://api.openai.com">
+
+                    <label for="st_ext_api_key">API 密钥 (Key):</label>
+                    <input type="password" id="st_ext_api_key" class="text_pole" placeholder="在此粘贴 sk-... 进行查询">
+
+                    <label for="st_ext_api_remark">本密钥备注 (自动本地保存):</label>
+                    <input type="text" id="st_ext_api_remark" class="text_pole" placeholder="例如: 某某中转站-主号...">
+
+                    <div id="st_ext_check_btn" class="menu_button" style="margin-top: 12px; text-align: center;">刷新余额并保存</div>
+
+                    <div id="st_ext_result_area" style="margin-top: 12px; padding: 12px; background: var(--black20); border: 1px solid var(--black40); border-radius: 5px; display: none;"></div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // 2. 注入到标准的“扩展”面板容器中
+    // 延迟 1 秒注入，确保扩展面板 DOM 已经准备就绪
+    setTimeout(() => {
+        $('#extensions_settings').append(uiHtml);
+        bindEvents();
     }, 1000);
+
+    // 3. 绑定所有事件逻辑
+    function bindEvents() {
+        // 抽屉展开/折叠逻辑
+        $('#st_balance_checker_toggle').on('click', function() {
+            $('#st_balance_checker_content').slideToggle(200);
+            $(this).find('.inline-drawer-icon').toggleClass('down up fa-circle-chevron-down fa-circle-chevron-up');
+        });
+
+        // 修复安全漏洞：只使用 Key 的前后 4 位作为本地存储标识，绝不明文存储完整 Key
+        function getSafeStorageKey(keyStr) {
+            if (!keyStr || keyStr.length < 8) return null;
+            const safeIdentifier = keyStr.substring(0, 4) + '...' + keyStr.substring(keyStr.length - 4);
+            return `st_api_remark_${safeIdentifier}`;
+        }
+
+        // 监听 Key 输入，自动加载对应备注
+        $('#st_ext_api_key').on('input', function() {
+            const key = $(this).val().trim();
+            const storageKey = getSafeStorageKey(key);
+            if (storageKey) {
+                const savedRemark = localStorage.getItem(storageKey) || "";
+                $('#st_ext_api_remark').val(savedRemark);
+            } else {
+                $('#st_ext_api_remark').val("");
+            }
+        });
+
+        // 监听备注输入，自动保存
+        $('#st_ext_api_remark').on('input', function() {
+            const key = $('#st_ext_api_key').val().trim();
+            const storageKey = getSafeStorageKey(key);
+            if (storageKey) {
+                localStorage.setItem(storageKey, $(this).val());
+            }
+        });
+
+        // 查询余额核心逻辑
+        $('#st_ext_check_btn').on('click', async function() {
+            const keyStr = $('#st_ext_api_key').val().trim();
+            let urlStr = $('#st_ext_api_url').val().trim();
+            const resultArea = $('#st_ext_result_area');
+
+            if (!keyStr) {
+                toastr.warning("请先填写 API 密钥！", "提示");
+                return;
+            }
+
+            // 清理 URL 后缀，确保兼容性
+            const baseUrl = urlStr.replace(/\/v1(\/chat\/completions)?\/?$/, '');
+            const checkUrl = `${baseUrl}/dashboard/billing/subscription`;
+
+            toastr.info("正在查询...", "余额查询");
+            resultArea.html(`<div style="color: var(--grey80); text-align: center;">查询中，请稍候...</div>`).slideDown(200);
+
+            try {
+                const res = await fetch(checkUrl, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${keyStr}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!res.ok) throw new Error(`HTTP 错误: ${res.status}`);
+                const data = await res.json();
+
+                const total = data.hard_limit_usd || 0;
+                const used = data.system_hard_limit_usd || 0;
+                const remain = total - used;
+                const currentRemark = $('#st_ext_api_remark').val() || "无";
+
+                const resultHtml = `
+                    <div style="margin-bottom: 8px;">📝 <b>当前备注:</b> ${currentRemark}</div>
+                    <div style="color: #4ade80; margin-bottom: 4px;">🟢 <b>剩余额度:</b> $${remain.toFixed(4)}</div>
+                    <div style="color: #f87171; margin-bottom: 4px;">🔴 <b>已用额度:</b> $${used.toFixed(4)}</div>
+                    <div style="color: #60a5fa;">📊 <b>总计额度:</b> $${total.toFixed(4)}</div>
+                `;
+                resultArea.html(resultHtml);
+                toastr.success("查询成功！", "余额查询");
+
+            } catch (e) {
+                console.error(e);
+                resultArea.html(`<div style="color: #f87171; font-size: 0.9em;">❌ 查询失败：该接口不支持查询，或网络/中转站存在跨域(CORS)限制。</div>`);
+                toastr.error("查询失败，请检查控制台。", "错误");
+            }
+        });
+    }
 });
